@@ -1,0 +1,11 @@
+{
+  "repository": "https://github.com/flagos-ai/FlagGems-vllm",
+  "commit": "9be8a1effe0144bc2d2118ceeb5a75230de0f56e",
+  "distribution": "flaggems_vllm",
+  "license": "Apache-2.0",
+  "source_sha256": {
+    "src/flaggems_vllm/ops/cooperative_topk.py": "91a5b4693c94491dc00de0a6ad80a64bae5f649b0db9f3e5c3560fea28bc6959",
+    "src/flaggems_vllm/ops/top_k_per_row_prefill.py": "1312c5d4868d56fa63cb29ad4adddfabe77ab1499cc6321b230f97e334033088",
+    "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  }
+}

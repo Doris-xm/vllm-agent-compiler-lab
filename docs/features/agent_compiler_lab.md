@@ -18,11 +18,14 @@ VLLM_USE_PRECOMPILED=1 uv pip install -e . --torch-backend=auto
   --source-dir /data/dxm/deps/Liger-Kernel
 .venv/bin/python examples/agent_compiler_lab/scripts/install_flaggems.py \
   --source-dir /data/dxm/deps/FlagGems
+.venv/bin/python examples/agent_compiler_lab/scripts/install_flaggems.py \
+  --library flaggems-vllm --source-dir /data/dxm/deps/FlagGems-vllm
 ```
 
 安装脚本校验 Liger 提交 `85a9c40f1f5f9bb39cf74e70ccbc3d416479ee42`、
 版本 `0.8.5` 和使用到的源码文件，采用 editable 安装以包含 experimental embedding。
 FlagGems 固定到提交 `3755a33df548015a91cd660326786f01f7c9feb2`。
+FlagGems-vllm 固定到提交 `9be8a1effe0144bc2d2118ceeb5a75230de0f56e`。
 MXFP8 使用镜像自带的 `triton_kernels.matmul_ogs`（3.5.1 API），在 H20 上按调用
 选择 non-persistent kernel，调用结束后恢复原配置。
 库的原版 kernel 通过依赖导入。来源和许可证记录在
@@ -74,10 +77,12 @@ MXFP8 linear 在构造模型前注册，其他替换在加载模型后、内存�
 | Query RoPE / FP8 cache insert | 原生融合 CUDA | FlagGems interleaved RoPE、vLLM 原版 cache writer |
 | RMSNorm、SwiGLU/clamp、Embedding | 原生 CUDA | Liger 原版 kernel 和接口适配 |
 | Attention O projection BMM | 原生 BMM | FlagGems bmm_out |
+| 基础计算、归约、索引、填充、通用 TopK | ATen CUDA | FlagGems，覆盖 31 项表格入口及 out 适配 |
+| 稀疏索引 TopK | vLLM CUDA 扩展 | FlagGems-vllm cooperative_topk、top_k_per_row_prefill |
 
 默认配置的主要计算使用 Liger、FlagGems、vLLM 和 triton_kernels 的现成 Triton 实现。
 适配代码保留输出类型、缓冲区、量化布局和模型调用语义。项目算子通过 `provider="project"` 保留为可选对照。
-通信、分配、拷贝、fill 和低开销 TopK、索引元数据辅助计算沿用原实现。
+通信、CPU 运算、分配、拷贝及剩余元数据辅助计算沿用原实现。
 当前验证范围为 SM90 H20、FP8 584-byte cache record、上述 checkpoint 和 eager 推理。
 
 ## 验证
@@ -103,6 +108,8 @@ mkdir -p /data/dxm/agent-compiler-artifacts/fork-checks
   --output /data/dxm/agent-compiler-artifacts/fork-checks/attention.json
 .venv/bin/python examples/agent_compiler_lab/checks/test_library_adapters.py \
   --output /data/dxm/agent-compiler-artifacts/fork-checks/adapters.json
+.venv/bin/python examples/agent_compiler_lab/checks/test_basic_ops.py \
+  --output /data/dxm/agent-compiler-artifacts/fork-checks/basic.json
 .venv/bin/python examples/agent_compiler_lab/checks/test_worker_rpc.py \
   --full-profile --output-dir /data/dxm/agent-compiler-artifacts/fork-checks/worker
 ```
@@ -111,6 +118,12 @@ mkdir -p /data/dxm/agent-compiler-artifacts/fork-checks
 和 `--native-reference`。前者提供 `config.json`；原生对照目录提供包含
 `variant="native"` 的 `measurements.jsonl`。六种工况各测量三次，
 首尾工况采集所有 Worker 的 GPU trace，检查目标原生 kernel 与 cuBLAS/nvjet 残留。
+
+基础算子对照使用 `scripts/run_basic_ab.py --profile native`，在同一个已加载模型上
+交替启用和关闭这 33 项替换。`--profile full` 在已有大算子 Triton 配置上重复对照。
+两种模式均要求 `--source-run`（提供 `config.json`）和独立的 `--run-dir`，六种工况
+各测三轮，记录时延、输出 token 和逐 Worker 调用计数；`--trace` 另采集短请求 trace。
+`basic_configure` RPC 负责切换，`basic_status` 返回实际调用次数。
 
 ## 源码来源与运行产物
 

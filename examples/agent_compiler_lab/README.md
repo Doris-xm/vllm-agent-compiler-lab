@@ -6,6 +6,7 @@
 - [迁移来源及基线提交](configs/migration-provenance.json)
 - [Liger 固定版本及文件校验](configs/liger-library-provenance.json)
 - [FlagGems 固定提交及文件校验](configs/flaggems-library-provenance.json)
+- [FlagGems-vllm TopK 固定提交及文件校验](configs/flaggems-vllm-library-provenance.json)
 
 运行代码位于 `vllm/agent_compiler_lab/`。`checks/` 中的数值及 Worker 检查通过已安装的 fork 导入算子。
 运行入口、检查脚本、固定版本和输入规格配置随代码管理。

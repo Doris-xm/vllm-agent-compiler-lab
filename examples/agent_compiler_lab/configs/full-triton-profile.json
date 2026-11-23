@@ -12,11 +12,12 @@
     "indexer RoPE/quant and cache gather": "vLLM original Triton paths selected explicitly",
     "query RoPE/KV insert": "FlagGems apply_rotary_pos_emb (partial interleaved tail) + vLLM original paged FP8 cache writer",
     "activation / embedding / ordinary RMSNorm": "Liger original Triton kernels through existing adapters",
-    "attention O projection BMM": "FlagGems bmm_out"
+    "attention O projection BMM": "FlagGems bmm_out",
+    "basic arithmetic / reductions / indexing / TopK": "FlagGems 31 ATen families + FlagGems-vllm 2 ragged TopK kernels, 33 inventory rows"
   },
   "preserved_native": [
     "collective communication",
-    "allocation, copies, fills",
-    "small TopK and index/metadata/cache helpers"
+    "CPU operations, views and allocations",
+    "copies and remaining metadata/cache helpers"
   ]
 }

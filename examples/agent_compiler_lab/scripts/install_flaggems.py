@@ -16,14 +16,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     parser.add_argument(
+        "--library", choices=["flaggems", "flaggems-vllm"], default="flaggems"
+    )
+    parser.add_argument(
         "--source-dir",
         type=Path,
-        default=Path(__file__).resolve().parents[1] / "third_party/FlagGems",
     )
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
-    lock = json.loads((root / "configs/flaggems-library-provenance.json").read_text())
-    source = args.source_dir.resolve()
+    lock = json.loads(
+        (root / f"configs/{args.library}-library-provenance.json").read_text()
+    )
+    library_name = "FlagGems" if args.library == "flaggems" else "FlagGems-vllm"
+    source = (args.source_dir or root / "third_party" / library_name).resolve()
     if not source.exists():
         if args.check:
             raise SystemExit(f"Missing FlagGems source: {source}")
@@ -58,18 +63,19 @@ def main():
             ],
             check=True,
         )
-        subprocess.run(
-            [
-                "uv",
-                "pip",
-                "install",
-                "--python",
-                sys.executable,
-                *lock["extra_requirements"],
-            ],
-            check=True,
-        )
-    installed = distribution("flag_gems")
+        if lock.get("extra_requirements"):
+            subprocess.run(
+                [
+                    "uv",
+                    "pip",
+                    "install",
+                    "--python",
+                    sys.executable,
+                    *lock["extra_requirements"],
+                ],
+                check=True,
+            )
+    installed = distribution(lock["distribution"])
     direct = json.loads(installed.read_text("direct_url.json") or "{}")
     if direct.get("url") != source.as_uri() or not direct.get("dir_info", {}).get(
         "editable"
@@ -77,7 +83,9 @@ def main():
         raise SystemExit(
             f"Install FlagGems editable from {source} before using the profile"
         )
-    print(f"Verified FlagGems {installed.version}, commit {commit}, source {source}")
+    print(
+        f"Verified {library_name} {installed.version}, commit {commit}, source {source}"
+    )
 
 
 if __name__ == "__main__":
