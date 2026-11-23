@@ -1,0 +1,22 @@
+{
+  "model": "DeepSeek-V4.1-Flash",
+  "checkpoint_precision": "MXFP8 linear / MXFP4 experts; captured H20 W8A16 and W4A16 contracts",
+  "profile": "full_triton_compute",
+  "replacements": {
+    "MXFP4 routed experts": "vLLM UnfusedOAITritonExperts, library backend on SM90",
+    "MXFP8 projections": "LabMxfp8TritonLinearKernel, packed scales and in-tile dequantization",
+    "mHC delayed pre / post-pre / post": "Liger original matmul-normalization, Sinkhorn, collapse, post and RMSNorm kernels",
+    "sparse MLA prefill/decode": "vLLM Triton sparse core adapted for sink, lengths and paged FP8 gather",
+    "dense projections/router": "project Triton stride-aware GEMM",
+    "FP8 indexer logits": "Triton dense scoring + vLLM original paged scoring kernel",
+    "indexer RoPE/quant and cache gather": "vLLM original Triton paths selected explicitly",
+    "query RoPE/KV insert": "Triton interleaved RoPE + original paged FP8 cache writer; captured V4.1 apply_q_norm=False",
+    "activation / embedding / ordinary RMSNorm": "Liger original Triton kernels through existing adapters",
+    "attention O projection BMM": "existing project Triton implementation"
+  },
+  "preserved_native": [
+    "collective communication",
+    "allocation, copies, fills",
+    "small TopK and index/metadata/cache helpers"
+  ]
+}

@@ -1,5 +1,7 @@
 # Features
 
+- [Agent Compiler Lab Triton operator profile](agent_compiler_lab.md)
+
 ## Compatibility Matrix
 
 The tables below show mutually exclusive features and the support on some hardware.

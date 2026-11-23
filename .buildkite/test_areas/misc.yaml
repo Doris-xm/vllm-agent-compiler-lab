@@ -504,6 +504,7 @@ steps:
   - image-build-cpu
   timeout_in_minutes: 35
   source_file_dependencies: &cpu-async-engine-deps
+  - vllm/agent_compiler_lab/profile.py
   - vllm/assets/
   - vllm/config/
   - vllm/device_allocator/

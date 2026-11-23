@@ -1,4 +1,5 @@
 <!-- markdownlint-disable MD001 MD041 -->
+> Agent Compiler Lab fork: [Triton operator profile](docs/features/agent_compiler_lab.md) · [Examples and checks](examples/agent_compiler_lab/README.md)
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/vllm-project/vllm/main/docs/assets/logos/vllm-logo-text-dark.png">

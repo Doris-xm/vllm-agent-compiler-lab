@@ -1,0 +1,38 @@
+{
+  "native_contract_version": "vllm/v0.32.0",
+  "sources": [
+    {
+      "project": "FlagGems",
+      "commit": "3755a33df548015a91cd660326786f01f7c9feb2",
+      "path": "src/flag_gems/ops/rms_norm.py",
+      "sha256": "e6d14cfae83837ab3fb5ad09824565791ff0eaea59b6b4f3d9378a0cfe987898",
+      "license": "Apache-2.0",
+      "usage": "FP32 row-reduction structure; native vLLM multiply rounding retained"
+    },
+    {
+      "project": "FlagGems",
+      "commit": "3755a33df548015a91cd660326786f01f7c9feb2",
+      "path": "src/flag_gems/ops/embedding.py",
+      "sha256": "9b1544c399932d1db235ddd86ed5c2df5e3df65463a3239b407036b1a196cb2b",
+      "license": "Apache-2.0",
+      "usage": "Masked embedding row-copy, extended with TP vocabulary shard mapping"
+    },
+    {
+      "project": "FlagGems",
+      "commit": "3755a33df548015a91cd660326786f01f7c9feb2",
+      "path": "src/flag_gems/utils/libentry.py",
+      "sha256": "fb715deb68c0479af9f989eb975b0af4f7363fd281f05589111c8e7158bd15a9",
+      "license": "Apache-2.0",
+      "usage": "CompiledKernel warm-launch convention for Triton 3.7"
+    },
+    {
+      "project": "FlagGems-vllm",
+      "commit": "2c386f38e2f784c7d570dda5f64e8f981a431ce8",
+      "path": "src/flaggems_vllm/ops/silu_and_mul_with_clamp.py",
+      "sha256": "bc9716d911cb3a9f6ad1a1425ac1bb30711cf57a41905a435fbf49dd014c7309",
+      "license": "Apache-2.0",
+      "usage": "Clamped SiLU decomposition; adapted to packed/out/alpha/beta and CUDA BF16 intermediate rounding"
+    }
+  ],
+  "bmm": "Project-local Triton GEMV, WGMMA GEMM and FP32 split-K reduction; tile choices measured on the recorded 11 shapes"
+}

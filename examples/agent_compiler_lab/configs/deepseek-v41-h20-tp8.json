@@ -1,0 +1,57 @@
+{
+  "engine": {
+    "model": "/models/DeepSeek-V4.1-Flash",
+    "tokenizer_mode": "deepseek_v41",
+    "tensor_parallel_size": 8,
+    "language_model_only": true,
+    "max_model_len": 2048,
+    "max_num_batched_tokens": 2048,
+    "max_num_seqs": 4,
+    "enforce_eager": true,
+    "enable_prefix_caching": false,
+    "gpu_memory_utilization": 0.9,
+    "seed": 0,
+    "engram_config": {
+      "cpu_offload": true,
+      "use_thp": true
+    }
+  },
+  "cases": [
+    {
+      "name": "in128_out32_batch1",
+      "input_tokens": 128,
+      "output_tokens": 32,
+      "batch": 1
+    },
+    {
+      "name": "in512_out32_batch1",
+      "input_tokens": 512,
+      "output_tokens": 32,
+      "batch": 1
+    },
+    {
+      "name": "in1024_out32_batch1",
+      "input_tokens": 1024,
+      "output_tokens": 32,
+      "batch": 1
+    },
+    {
+      "name": "in128_out128_batch1",
+      "input_tokens": 128,
+      "output_tokens": 128,
+      "batch": 1
+    },
+    {
+      "name": "in128_out32_batch4",
+      "input_tokens": 128,
+      "output_tokens": 32,
+      "batch": 4
+    },
+    {
+      "name": "in512_out32_batch4",
+      "input_tokens": 512,
+      "output_tokens": 32,
+      "batch": 4
+    }
+  ]
+}

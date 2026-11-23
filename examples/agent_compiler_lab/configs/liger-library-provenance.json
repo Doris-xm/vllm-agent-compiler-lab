@@ -1,0 +1,15 @@
+{
+  "repository": "https://github.com/linkedin/Liger-Kernel",
+  "commit": "85a9c40f1f5f9bb39cf74e70ccbc3d416479ee42",
+  "version": "0.8.5",
+  "license": "BSD-2-Clause; per-file upstream notices retained",
+  "installation": ".venv/bin/python examples/agent_compiler_lab/scripts/install_liger.py --source-dir /data/dxm/deps/Liger-Kernel",
+  "api": "unmodified library Triton kernels for caller-owned out; public mhc_post_res_fwd(out=)",
+  "source_sha256": {
+    "src/liger_kernel/ops/rms_norm.py": "a6ec6b0475dfbd60a2b68b9997ca72a09d27ce3e57ba0f22bc3d4ce5cb2f2112",
+    "src/liger_kernel/ops/swiglu.py": "7397029e8fefac0de42e5eeafcbbac147644a91c357bd30b9ba019fa5df3ce0a",
+    "src/liger_kernel/ops/experimental/embedding.py": "b68963ded22d933a526f7d335aa0cddbfc97e1e72d7e5690f073322b214841cf",
+    "src/liger_kernel/ops/mhc.py": "943306308e909052cbc809cc6490827de693e49023d045aae7bd507bea16278f",
+    "LICENSE": "3a1ccb0c7274b68e1af2ca1d54b10b662085ca56753400182ecf87ae33f2d1a8"
+  }
+}

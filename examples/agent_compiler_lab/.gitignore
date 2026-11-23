@@ -1,0 +1,4 @@
+third_party/
+artifacts/
+*.log
+results/
