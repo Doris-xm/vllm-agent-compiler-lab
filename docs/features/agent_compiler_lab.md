@@ -16,11 +16,16 @@ source .venv/bin/activate
 VLLM_USE_PRECOMPILED=1 uv pip install -e . --torch-backend=auto
 .venv/bin/python examples/agent_compiler_lab/scripts/install_liger.py \
   --source-dir /data/dxm/deps/Liger-Kernel
+.venv/bin/python examples/agent_compiler_lab/scripts/install_flaggems.py \
+  --source-dir /data/dxm/deps/FlagGems
 ```
 
 安装脚本校验 Liger 提交 `85a9c40f1f5f9bb39cf74e70ccbc3d416479ee42`、
 版本 `0.8.5` 和使用到的源码文件，采用 editable 安装以包含 experimental embedding。
-Liger 原版 kernel 通过依赖导入。来源和许可证记录在
+FlagGems 固定到提交 `3755a33df548015a91cd660326786f01f7c9feb2`。
+MXFP8 使用镜像自带的 `triton_kernels.matmul_ogs`（3.5.1 API），在 H20 上按调用
+选择 non-persistent kernel，调用结束后恢复原配置。
+库的原版 kernel 通过依赖导入。来源和许可证记录在
 `examples/agent_compiler_lab/configs/`。
 
 ```python
@@ -59,17 +64,19 @@ MXFP8 linear 在构造模型前注册，其他替换在加载模型后、内存�
 
 | 主要计算块 | 原生路径 | 替换实现 |
 | --- | --- | --- |
-| MXFP8 投影 | Humming 等原生 linear 后端 | 项目 Triton GEMM，tile 内 UE8M0 反量化 |
+| MXFP8 投影 | Humming 等原生 linear 后端 | triton_kernels 原版 matmul_ogs，packed MXFP8 W8A16 |
 | MXFP4 routed MoE | 原生专家后端 | vLLM 原版 `UnfusedOAITritonExperts` |
 | mHC delayed pre / post-pre / post | TileLang、DeepGEMM 等 | Liger matmul/norm、Sinkhorn、collapse、post 组件和接口适配 |
-| 稀疏 MLA prefill / decode | FlashMLA | 基于 vLLM XPU Triton sparse core 的 CUDA、sink 和 FP8 gather 适配 |
-| BF16 投影、路由 | cuBLAS / CuTe | 项目 Triton GEMM，覆盖 mm/addmm 的 dtype/out 重载 |
-| FP8 indexer logits | DeepGEMM | 项目 dense Triton、vLLM 原版 paged Triton |
+| 稀疏 MLA prefill / decode | FlashMLA | vLLM 原版 XPU Triton sparse 接口，加 FP32 sink、长度、out 和 FP8 gather 适配 |
+| BF16 投影、路由 | cuBLAS / CuTe | FlagGems mm_out，覆盖 mm/addmm 的 dtype/out 重载 |
+| FP8 indexer logits | DeepGEMM | FlagGems dense logits、vLLM 原版 paged Triton |
 | Indexer RoPE/quant、cache gather | CuTe 等 | vLLM 原版 Triton 路径 |
-| Query RoPE / FP8 cache insert | 原生融合 CUDA | 项目 Triton RoPE、vLLM 原版 cache writer |
+| Query RoPE / FP8 cache insert | 原生融合 CUDA | FlagGems interleaved RoPE、vLLM 原版 cache writer |
 | RMSNorm、SwiGLU/clamp、Embedding | 原生 CUDA | Liger 原版 kernel 和接口适配 |
-| Attention O projection BMM | 原生 BMM | 已验证的项目 Triton BMM |
+| Attention O projection BMM | 原生 BMM | FlagGems bmm_out |
 
+默认配置的主要计算使用 Liger、FlagGems、vLLM 和 triton_kernels 的现成 Triton 实现。
+适配代码保留输出类型、缓冲区、量化布局和模型调用语义。项目算子通过 `provider="project"` 保留为可选对照。
 通信、分配、拷贝、fill 和低开销 TopK、索引元数据辅助计算沿用原实现。
 当前验证范围为 SM90 H20、FP8 584-byte cache record、上述 checkpoint 和 eager 推理。
 
@@ -94,6 +101,8 @@ mkdir -p /data/dxm/agent-compiler-artifacts/fork-checks
   --output /data/dxm/agent-compiler-artifacts/fork-checks/quant.json
 .venv/bin/python examples/agent_compiler_lab/checks/test_full_triton_blocks.py \
   --output /data/dxm/agent-compiler-artifacts/fork-checks/attention.json
+.venv/bin/python examples/agent_compiler_lab/checks/test_library_adapters.py \
+  --output /data/dxm/agent-compiler-artifacts/fork-checks/adapters.json
 .venv/bin/python examples/agent_compiler_lab/checks/test_worker_rpc.py \
   --full-profile --output-dir /data/dxm/agent-compiler-artifacts/fork-checks/worker
 ```

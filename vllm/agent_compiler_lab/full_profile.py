@@ -141,11 +141,16 @@ def status():
         "patched_references": len(_patches),
         "core_backends": {
             "mxfp4_moe": "vLLM OAI Triton unfused W4A16 (engine selection)",
-            "mxfp8_linear": "MXFP8 W8A16 in-tile UE8M0 dequantization + Triton GEMM",
+            "mxfp8_linear": "triton_kernels.matmul_ogs packed MXFP8 W8A16",
             "mhc": "Liger Triton components + native rounding adapter",
-            "sparse_mla": "Triton sparse attention + FP8 paged gather",
+            "dense_gemm": "FlagGems mm_out, preserving output dtype",
+            "bmm": "FlagGems bmm_out",
+            "dense_indexer": "FlagGems fp8_fp4_mqa_logits",
+            "sparse_mla": (
+                "vLLM original Triton sparse attention + sink adapter and FP8 gather"
+            ),
             "query_rope_cache": (
-                "Triton RoPE/cache; optional Liger RMSNorm "
+                "FlagGems RoPE and vLLM cache; optional Liger RMSNorm "
                 "follows the original op flags"
             ),
             "indexer_rope_gather": "vLLM original Triton implementations",

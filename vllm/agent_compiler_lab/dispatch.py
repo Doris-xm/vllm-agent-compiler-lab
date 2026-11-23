@@ -31,6 +31,7 @@ LIBRARY_IMPLEMENTATIONS = {
     "mhc_post": ("vllm.agent_compiler_lab.liger_ops", "mhc_post"),
 }
 # Library-only additions keep the prior project implementation set unchanged.
+GEMS_IMPLEMENTATIONS = {"bmm": ("vllm.agent_compiler_lab.library_ops", "bmm_out")}
 LIBRARY_OPERATORS = {"mhc_post": ("vllm", "mhc_post_tilelang")}
 _libraries: list[torch.library.Library] = []
 _python_patches: list[tuple[ModuleType, Any]] = []
@@ -84,7 +85,15 @@ def enable(names, provider=None):
                 implementation = None
             else:
                 namespace, operator, implementation = IMPLEMENTATIONS[name]
-            if provider != "project" and name in LIBRARY_IMPLEMENTATIONS:
+            if provider == "preferred" and name in GEMS_IMPLEMENTATIONS:
+                import importlib
+
+                module_path, attribute = GEMS_IMPLEMENTATIONS[name]
+                implementation = getattr(
+                    importlib.import_module(module_path), attribute
+                )
+                _providers[name] = "flag_gems"
+            elif provider != "project" and name in LIBRARY_IMPLEMENTATIONS:
                 import importlib
 
                 module_path, attribute = LIBRARY_IMPLEMENTATIONS[name]

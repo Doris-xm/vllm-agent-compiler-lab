@@ -1,54 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
 
-"""Stride-aware Triton dense projection used by the full replacement profile."""
+"""FlagGems GEMM adapters preserving vLLM output buffers and explicit dtypes."""
 
 import torch
-
-from vllm.triton_utils import tl, triton
-
-
-@triton.jit(do_not_specialize=["M"])
-def _mm(
-    A,
-    B,
-    C,
-    M,
-    N: tl.constexpr,
-    K: tl.constexpr,
-    AS0: tl.constexpr,
-    AS1: tl.constexpr,
-    BS0: tl.constexpr,
-    BS1: tl.constexpr,
-    CS0: tl.constexpr,
-    CS1: tl.constexpr,
-    FP32: tl.constexpr,
-    BM: tl.constexpr = 32,
-    BN: tl.constexpr = 64,
-    BK: tl.constexpr = 64,
-):
-    m = tl.program_id(0) * BM + tl.arange(0, BM)
-    n = tl.program_id(1) * BN + tl.arange(0, BN)
-    r = tl.arange(0, BK)
-    acc = tl.zeros((BM, BN), tl.float32)
-    for i in range(tl.cdiv(K, BK)):
-        k = i * BK + r
-        a = tl.load(
-            A + m[:, None] * AS0 + k[None, :] * AS1,
-            (m[:, None] < M) & (k[None, :] < K),
-            0,
-        )
-        b = tl.load(
-            B + k[:, None] * BS0 + n[None, :] * BS1,
-            (k[:, None] < K) & (n[None, :] < N),
-            0,
-        )
-        acc += tl.dot(a, b, input_precision="tf32x3")
-    tl.store(
-        C + m[:, None] * CS0 + n[None, :] * CS1,
-        acc,
-        (m[:, None] < M) & (n[None, :] < N),
-    )
 
 
 def mm(a, b, *, out=None, output_dtype=None):
@@ -67,20 +22,9 @@ def mm(a, b, *, out=None, output_dtype=None):
     if out.shape != (m, n):
         raise ValueError("output dimensions disagree")
     if m and n:
-        _mm[(triton.cdiv(m, 32), triton.cdiv(n, 64))](
-            a,
-            b,
-            out,
-            m,
-            n,
-            k,
-            *a.stride(),
-            *b.stride(),
-            *out.stride(),
-            a.dtype == torch.float32,
-            num_warps=4,
-            num_stages=3,
-        )
+        from flag_gems import mm_out
+
+        mm_out(a, b, out=out)
     return out
 
 

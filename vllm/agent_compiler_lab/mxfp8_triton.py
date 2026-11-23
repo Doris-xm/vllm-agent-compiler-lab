@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
 
-"""MXFP8 W8A16 GEMM with in-tile UE8M0 dequantization on Hopper.
+"""MXFP8 W8A16 adapter for the pinned triton_kernels matmul_ogs library.
 
 Uses vLLM's public linear-kernel registration and its original checkpoint
 layout: [N,K] FP8 E4M3 plus [N,K/32] E8M0 scales. No BF16 weight expansion.
@@ -11,47 +11,6 @@ import torch
 from torch.nn.parameter import Parameter
 
 from vllm.model_executor.kernels.linear.mxfp8.Mxfp8LinearKernel import Mxfp8LinearKernel
-from vllm.triton_utils import tl, triton
-
-
-@triton.jit(do_not_specialize=["M"])
-def _gemm(
-    A,
-    W,
-    S,
-    OUT,
-    M,
-    N: tl.constexpr,
-    K: tl.constexpr,
-    SS: tl.constexpr,
-    BM: tl.constexpr = 16,
-    BN: tl.constexpr = 64,
-    BK: tl.constexpr = 64,
-):
-    m = tl.program_id(0) * BM + tl.arange(0, BM)
-    n = tl.program_id(1) * BN + tl.arange(0, BN)
-    kk = tl.arange(0, BK)
-    acc = tl.zeros((BM, BN), tl.float32)
-    for step in range(tl.cdiv(K, BK)):
-        k = step * BK + kk
-        a = tl.load(
-            A + m[:, None] * K + k[None, :], (m[:, None] < M) & (k[None, :] < K), 0
-        )
-        w = tl.load(
-            W + n[None, :] * K + k[:, None], (n[None, :] < N) & (k[:, None] < K), 0.0
-        ).to(tl.float32)
-        e = tl.load(
-            S + n[None, :] * SS + k[:, None] // 32,
-            (n[None, :] < N) & (k[:, None] < K),
-            127,
-        ).to(tl.int32)
-        scale = tl.where(e == 0, 0x00400000, e << 23).to(tl.float32, bitcast=True)
-        scale = tl.where(e == 255, float("nan"), scale)
-        b = (w * scale).to(a.dtype)
-        acc += tl.dot(a, b)
-    tl.store(
-        OUT + m[:, None] * N + n[None, :], acc, (m[:, None] < M) & (n[None, :] < N)
-    )
 
 
 class LabMxfp8TritonLinearKernel(Mxfp8LinearKernel):
@@ -60,9 +19,12 @@ class LabMxfp8TritonLinearKernel(Mxfp8LinearKernel):
     @classmethod
     def is_supported(cls, compute_capability=None):
         from vllm.platforms import current_platform
+        from vllm.utils.import_utils import has_triton_kernels
 
         return (
-            current_platform.is_cuda() and current_platform.has_device_capability(90),
+            current_platform.is_cuda()
+            and current_platform.has_device_capability(90)
+            and has_triton_kernels(),
             None,
         )
 
@@ -74,6 +36,10 @@ class LabMxfp8TritonLinearKernel(Mxfp8LinearKernel):
         )
 
     def process_weights_after_loading(self, layer):
+        from vllm.utils.import_utils import has_triton_kernels
+
+        if not has_triton_kernels():
+            raise RuntimeError("MXFP8 library profile requires triton_kernels")
         n, k = layer.weight.shape
         if layer.weight.dtype != torch.float8_e4m3fn:
             raise ValueError("Expected E4M3 checkpoint weight")
@@ -96,18 +62,29 @@ class LabMxfp8TritonLinearKernel(Mxfp8LinearKernel):
         n, k = layer.weight.shape
         m = flat.shape[0]
         out = torch.empty((m, n), device=x.device, dtype=x.dtype)
-        _gemm[(triton.cdiv(m, 16), triton.cdiv(n, 64))](
-            flat,
-            layer.weight,
-            layer.weight_scale.view(torch.uint8),
-            out,
-            m,
-            n,
-            k,
-            layer.weight_scale.stride(0),
-            num_warps=4,
-            num_stages=3,
-        )
+        from triton_kernels.matmul_ogs import PrecisionConfig, matmul_ogs
+        from triton_kernels.matmul_ogs_details import opt_flags
+        from triton_kernels.tensor import wrap_torch_tensor
+
+        # Hopper emulates MXFP and the library requires its non-persistent path.
+        previous_constraints = opt_flags._opt_flags_constraints.copy()
+        opt_flags.update_opt_flags_constraints({"is_persistent": False})
+        try:
+            matmul_ogs(
+                flat,
+                wrap_torch_tensor(layer.weight.t()),
+                None,
+                precision_config=PrecisionConfig(
+                    weight_scale=wrap_torch_tensor(
+                        layer.weight_scale.view(torch.uint8).t()
+                    ),
+                    out_dtype=x.dtype,
+                ),
+                y=out.unsqueeze(0),
+            )
+        finally:
+            opt_flags.reset_opt_flags_constraints()
+            opt_flags.update_opt_flags_constraints(previous_constraints)
         if bias is not None:
             out = out + bias
         return out.view(*shape[:-1], n)

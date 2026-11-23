@@ -1,0 +1,17 @@
+{
+  "repository": "https://github.com/flagos-ai/FlagGems",
+  "commit": "3755a33df548015a91cd660326786f01f7c9feb2",
+  "distribution": "flag_gems",
+  "license": "Apache-2.0",
+  "extra_requirements": [
+    "sqlalchemy==2.0.46",
+    "greenlet==3.3.1"
+  ],
+  "source_sha256": {
+    "src/flag_gems/ops/mm.py": "2a0babac9160ac8d5c911b9d64b28bc2667361cecb6965e9239d0cef6544743e",
+    "src/flag_gems/ops/bmm.py": "e07964330ae4b2a4fffea5144d5382e275bc5f4b11deab9cea714705b5e7e509",
+    "src/flag_gems/fused/fp8_fp4_mqa_logits.py": "6c5cb9a904c990c792b6c60b7f2c7cb5e8dccc709ffede1b4c9c5989a022abae",
+    "src/flag_gems/fused/rotary_embedding.py": "cbeff1df02a4357975c330247c19a36e5d20aa7a67388b1dd637a52039e94849",
+    "LICENSE": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+  }
+}

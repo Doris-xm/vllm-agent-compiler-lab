@@ -12,17 +12,20 @@
     "vllm/agent_compiler_lab/dense_triton.py": {
       "source": "src/agent_compiler_lab/dense_triton.py",
       "source_sha256": "2564acc00d148f070b73fcf1907f0d96402f0727768e88201f99a27e76c459be",
-      "migrated_sha256": "f1a0fd263cd2ada3f649d12440451d68bd1086e3cfd651108487c81d6e76e58f"
+      "migrated_sha256": "dffcdbf1d6634250521e1237df2058db99a49d7e2616fad21800bae3e1834fa8",
+      "initial_migrated_sha256": "f1a0fd263cd2ada3f649d12440451d68bd1086e3cfd651108487c81d6e76e58f"
     },
     "vllm/agent_compiler_lab/dispatch.py": {
       "source": "src/agent_compiler_lab/dispatch.py",
       "source_sha256": "b5e9366089492cd833b64f2f5b61dcc8b4fc844c9fb0c65b32af9fe6f85c090e",
-      "migrated_sha256": "30b94eed5dad82e19edb58c83e79049faa8fa07dd34d0bb6991efa2f170405de"
+      "migrated_sha256": "aa0de4a9506596368458866080289dc1554e7e8af14b21c4d846aeb6f0d956b8",
+      "initial_migrated_sha256": "30b94eed5dad82e19edb58c83e79049faa8fa07dd34d0bb6991efa2f170405de"
     },
     "vllm/agent_compiler_lab/full_profile.py": {
       "source": "src/agent_compiler_lab/full_profile.py",
       "source_sha256": "30f4149b230354b935f667f2862c2418a07dc965a9c398bce90bf3aed44148e5",
-      "migrated_sha256": "c5c837bf694b899927f2ac0854daa61bbc0275c73c5a20575f326f1a592317a2"
+      "migrated_sha256": "8990add1efaf383b6db45065ededd00626940fd4ead18e63736b862373278c35",
+      "initial_migrated_sha256": "c5c837bf694b899927f2ac0854daa61bbc0275c73c5a20575f326f1a592317a2"
     },
     "vllm/agent_compiler_lab/full_worker.py": {
       "source": "src/agent_compiler_lab/full_worker.py",
@@ -32,7 +35,8 @@
     "vllm/agent_compiler_lab/indexer_triton.py": {
       "source": "src/agent_compiler_lab/indexer_triton.py",
       "source_sha256": "79c5d51bad3682ad4784d5753c15857681b7502e4a9c2b32bf0b2b8979e748bc",
-      "migrated_sha256": "5d935a4b9ac5e0fe896f7c0f95e1837ce66798802e3cb7495d29a693a4955f5d"
+      "migrated_sha256": "e4d5adad2c0fe2490d2d0ff82700f847b0db096fab959d5dfc7ee56b74607e58",
+      "initial_migrated_sha256": "5d935a4b9ac5e0fe896f7c0f95e1837ce66798802e3cb7495d29a693a4955f5d"
     },
     "vllm/agent_compiler_lab/liger_mhc.py": {
       "source": "src/agent_compiler_lab/liger_mhc.py",
@@ -47,17 +51,20 @@
     "vllm/agent_compiler_lab/mxfp8_triton.py": {
       "source": "src/agent_compiler_lab/mxfp8_triton.py",
       "source_sha256": "b759a13869d9a09f02eede0e0a8a644278019119474576bd3449c775f057d96d",
-      "migrated_sha256": "9ecea3ebeb637cd5b880557e4f7568990890e9d28fd32f514005eca11a84e8cf"
+      "migrated_sha256": "2bc500704e90b06ddc5fd5cf81c862c994d79713a5e4a6e413fc9df9f28128e9",
+      "initial_migrated_sha256": "9ecea3ebeb637cd5b880557e4f7568990890e9d28fd32f514005eca11a84e8cf"
     },
     "vllm/agent_compiler_lab/qnorm_cache_triton.py": {
       "source": "src/agent_compiler_lab/qnorm_cache_triton.py",
       "source_sha256": "3f61b4335dd10addd712a77aabab1c5237211d3dfc562782c57f24bbb0a85e25",
-      "migrated_sha256": "5a58e3b19a2edde0642f96da85decac39787a939699456774f371c0b7712e58b"
+      "migrated_sha256": "9b48c5aaaa65aa7605bff7a220539352f6d042c3c5f74d684be39234e3197120",
+      "initial_migrated_sha256": "5a58e3b19a2edde0642f96da85decac39787a939699456774f371c0b7712e58b"
     },
     "vllm/agent_compiler_lab/sparse_triton.py": {
       "source": "src/agent_compiler_lab/sparse_triton.py",
       "source_sha256": "3bd7390c35a3e0ec5e665b833758be5c42398850c9f239e610f9966cc312dca9",
-      "migrated_sha256": "545bfbb511961f0091a4865336a8af061d5f9ea82dfd39d164919c11f308ed54"
+      "migrated_sha256": "bfbec316eb7f6c15c2a51434e6c3a5a9e1dd241229d4e3dd877a923ac57c912f",
+      "initial_migrated_sha256": "545bfbb511961f0091a4865336a8af061d5f9ea82dfd39d164919c11f308ed54"
     },
     "vllm/agent_compiler_lab/triton_ops.py": {
       "source": "src/agent_compiler_lab/triton_ops.py",
@@ -71,5 +78,11 @@
     }
   },
   "integration": "vllm.agent_compiler_lab namespace; eager custom worker selected by engine_kwargs",
-  "new_entry_point": "vllm/agent_compiler_lab/profile.py"
+  "new_entry_point": "vllm/agent_compiler_lab/profile.py",
+  "initial_migration_commit": "59f2b7d2b6ae98d127f1f2fc1cbc2552dd8fac2b",
+  "library_dependencies": [
+    "liger-library-provenance.json",
+    "flaggems-library-provenance.json",
+    "triton-kernels-library-provenance.json"
+  ]
 }

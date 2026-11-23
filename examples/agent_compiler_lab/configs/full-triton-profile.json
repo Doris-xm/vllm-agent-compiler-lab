@@ -4,15 +4,15 @@
   "profile": "full_triton_compute",
   "replacements": {
     "MXFP4 routed experts": "vLLM UnfusedOAITritonExperts, library backend on SM90",
-    "MXFP8 projections": "LabMxfp8TritonLinearKernel, packed scales and in-tile dequantization",
+    "MXFP8 projections": "vLLM-bundled triton_kernels.matmul_ogs, packed MXFP8 W8A16, scoped non-persistent Hopper configuration",
     "mHC delayed pre / post-pre / post": "Liger original matmul-normalization, Sinkhorn, collapse, post and RMSNorm kernels",
-    "sparse MLA prefill/decode": "vLLM Triton sparse core adapted for sink, lengths and paged FP8 gather",
-    "dense projections/router": "project Triton stride-aware GEMM",
-    "FP8 indexer logits": "Triton dense scoring + vLLM original paged scoring kernel",
+    "sparse MLA prefill/decode": "vLLM original triton_bf16_mla_sparse_interface + FP32 sink/length/out adapters and original paged FP8 gather",
+    "dense projections/router": "FlagGems mm_out with caller-owned BF16/FP32 output",
+    "FP8 indexer logits": "FlagGems fp8_fp4_mqa_logits + vLLM original paged Triton scoring",
     "indexer RoPE/quant and cache gather": "vLLM original Triton paths selected explicitly",
-    "query RoPE/KV insert": "Triton interleaved RoPE + original paged FP8 cache writer; captured V4.1 apply_q_norm=False",
+    "query RoPE/KV insert": "FlagGems apply_rotary_pos_emb (partial interleaved tail) + vLLM original paged FP8 cache writer",
     "activation / embedding / ordinary RMSNorm": "Liger original Triton kernels through existing adapters",
-    "attention O projection BMM": "existing project Triton implementation"
+    "attention O projection BMM": "FlagGems bmm_out"
   },
   "preserved_native": [
     "collective communication",

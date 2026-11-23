@@ -1,70 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
 
-"""Liger query RMSNorm + Triton interleaved RoPE and paged FP8 cache insertion."""
+"""Liger RMSNorm, FlagGems interleaved RoPE and vLLM paged FP8 cache insertion."""
 
 import torch
-
-from vllm.triton_utils import tl, triton
 
 from .liger_ops import rms_norm
 
 
-@triton.jit
-def _rope(
-    X,
-    Y,
-    POS,
-    CS,
-    N: tl.constexpr,
-    H: tl.constexpr,
-    OH: tl.constexpr,
-    D: tl.constexpr,
-    ROT: tl.constexpr,
-    XS: tl.constexpr,
-    XH: tl.constexpr,
-    BLOCK: tl.constexpr,
-):
-    row = tl.program_id(0)
-    head = tl.program_id(1)
-    c = tl.arange(0, BLOCK)
-    x = tl.load(X + row * XS + head * XH + c, (head < H) & (c < D), 0).to(tl.float32)
-    rc = c - (D - ROT)
-    pair = tl.maximum(rc // 2, 0)
-    base = D - ROT + pair * 2
-    a = tl.load(
-        X + row * XS + head * XH + base, (head < H) & (rc >= 0) & (c < D), 0
-    ).to(tl.float32)
-    b = tl.load(
-        X + row * XS + head * XH + base + 1, (head < H) & (rc >= 0) & (c < D), 0
-    ).to(tl.float32)
-    pos = tl.load(POS + row).to(tl.int64)
-    co = tl.load(CS + pos * ROT + pair, rc >= 0, 0).to(tl.float32)
-    si = tl.load(CS + pos * ROT + ROT // 2 + pair, rc >= 0, 0).to(tl.float32)
-    rot = tl.where(rc % 2 == 0, a * co - b * si, b * co + a * si)
-    x = tl.where(rc >= 0, rot, x)
-    tl.store(Y + (row * OH + head) * D + c, x, c < D)
-
-
 def rotate(x, positions, cos_sin, padded_heads=None):
+    from flag_gems import apply_rotary_pos_emb
+
     n, h, d = x.shape
-    oh = padded_heads or h
-    out = torch.empty((n, oh, d), device=x.device, dtype=x.dtype)
-    _rope[(n, oh)](
-        x,
-        out,
-        positions,
-        cos_sin,
-        n,
-        h,
-        oh,
-        d,
-        cos_sin.shape[-1],
-        x.stride(0),
-        x.stride(1),
-        triton.next_power_of_2(d),
-        enable_fp_fusion=True,
+    rot = cos_sin.shape[-1]
+    cos, sin = cos_sin.chunk(2, dim=-1)
+    tail = x[..., d - rot :]
+    rotated, _ = apply_rotary_pos_emb(
+        tail, tail, cos, sin, positions, rotary_interleaved=True
     )
+    out = torch.cat((x[..., : d - rot], rotated), dim=-1)
+    if padded_heads and padded_heads > h:
+        out = torch.nn.functional.pad(out, (0, 0, 0, padded_heads - h))
     return out
 
 

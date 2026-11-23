@@ -1,0 +1,11 @@
+{
+  "provider": "vLLM-bundled triton_kernels",
+  "api_generation": "3.5.1",
+  "vllm_commit": "5df63a7203cdb9328d824a27b682e77c7b9928be",
+  "source_sha256": {
+    "matmul_ogs.py": "56061a61a2d018245b4a6ee3e41ff79d9f6cf089ffc072d1ca95fb5ded1da4a2",
+    "tensor.py": "e08640c83d78a45a01bca8f874b9a69e759976c785ea38047a2b52e0a049a24e",
+    "matmul_ogs_details/opt_flags.py": "19e20f1cb9cf1f61bba0b2787f8ecda47183e17773fbadded02bd4ee48f9c719",
+    "matmul_ogs_details/_matmul_ogs.py": "c192e1d30f60f2c292744f37149f9363d76a825728610783d1eb533be284a921"
+  }
+}
