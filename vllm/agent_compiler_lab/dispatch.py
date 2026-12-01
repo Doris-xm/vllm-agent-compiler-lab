@@ -137,6 +137,10 @@ def status():
     }
 
 
+def reset_counts():
+    _counts.clear()
+
+
 @contextlib.contextmanager
 def replacements(names):
     enable(names)

@@ -1,0 +1,90 @@
+{
+  "liger": {
+    "inventory_entries": [
+      "deep_gemm::tf32_hc_prenorm_gemm",
+      "mhc_pre_big_fuse_with_norm_tilelang",
+      "mhc_fused_tilelang",
+      "mhc_post_tilelang",
+      "_C::silu_and_mul_with_clamp",
+      "_C::rms_norm",
+      "_C::vocab_parallel_embedding"
+    ],
+    "count": 7
+  },
+  "flaggems": {
+    "inventory_entries": [
+      "aten::mm",
+      "_C::cooperative_topk",
+      "_C::top_k_per_row_prefill",
+      "_C::fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert",
+      "deep_gemm::fp8_fp4_mqa_logits",
+      "LLBf16Dotprod（路由线性层）",
+      "aten::add",
+      "aten::topk",
+      "aten::fill_",
+      "aten::floor_divide",
+      "aten::ge",
+      "aten::index",
+      "aten::argmax",
+      "aten::gather",
+      "aten::eq",
+      "aten::bmm",
+      "aten::zero_",
+      "aten::max",
+      "aten::diff",
+      "aten::sum",
+      "aten::clamp",
+      "aten::div",
+      "aten::index_select",
+      "aten::min",
+      "aten::gt",
+      "aten::any",
+      "aten::__or__",
+      "aten::bitwise_or",
+      "aten::all",
+      "aten::ne",
+      "aten::__and__",
+      "aten::bitwise_and",
+      "aten::index_copy_",
+      "aten::sub",
+      "aten::clamp_",
+      "aten::bitwise_not",
+      "aten::cumsum",
+      "aten::arange"
+    ],
+    "count": 38
+  },
+  "vllm": {
+    "inventory_entries": [
+      "deep_gemm::fp8_fp4_paged_mqa_logits",
+      "DequantGatherKCacheKernel",
+      "Indexer Q RoPE + Quant"
+    ],
+    "count": 3
+  },
+  "vllm_additional": {
+    "inventory_entries": [
+      "_moe_C::moe_align_block_size",
+      "humming::launch_kernel",
+      "_flashmla_C::sparse_decode_fwd",
+      "_flashmla_C::sparse_prefill_fwd",
+      "humming::launch_process_input"
+    ],
+    "count": 5
+  },
+  "liger_vllm": {
+    "inventory_entries": [
+      "deep_gemm::tf32_hc_prenorm_gemm",
+      "mhc_pre_big_fuse_with_norm_tilelang",
+      "mhc_fused_tilelang",
+      "mhc_post_tilelang",
+      "_C::silu_and_mul_with_clamp",
+      "_C::rms_norm",
+      "_C::vocab_parallel_embedding",
+      "deep_gemm::fp8_fp4_paged_mqa_logits",
+      "DequantGatherKCacheKernel",
+      "Indexer Q RoPE + Quant"
+    ],
+    "count": 10
+  }
+}

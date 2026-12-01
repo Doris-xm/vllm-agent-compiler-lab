@@ -6,6 +6,24 @@
 from typing import Literal
 
 
+def library_group_engine_kwargs(group: str) -> dict:
+    """Select one source group while retaining native checkpoint precision."""
+    workers = {
+        "liger": "LibraryGroupWorker",
+        "flaggems": "FlagGemsGroupWorker",
+        "vllm": "VllmGroupWorker",
+        "full": "FullGroupWorker",
+        "liger_vllm": "LigerVllmGroupWorker",
+    }
+    if group not in workers:
+        raise ValueError(f"Unknown library group: {group}")
+    options = engine_kwargs("triton") if group == "full" else {"enforce_eager": True}
+    options["worker_cls"] = (
+        "vllm.agent_compiler_lab.library_group_worker." + workers[group]
+    )
+    return options
+
+
 def engine_kwargs(backend: Literal["native", "triton"] = "native") -> dict:
     """Build optional `LLM` arguments for a selected compute backend.
 

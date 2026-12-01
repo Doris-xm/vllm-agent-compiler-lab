@@ -65,6 +65,12 @@ MXFP8 linear 在构造模型前注册，其他替换在加载模型后、内存�
 
 ## 算子映射
 
+`library_group_engine_kwargs("vllm")` 对应三项替换：Paged MQA logits 的 FP8 路径、
+独立 K cache 解量化与 gather、Indexer Q RoPE + Quant。该组采用原生 MoE、linear
+和 FlashMLA 后端。
+
+下表列出完整 Triton 配置的映射。
+
 | 主要计算块 | 原生路径 | 替换实现 |
 | --- | --- | --- |
 | MXFP8 投影 | Humming 等原生 linear 后端 | triton_kernels 原版 matmul_ogs，packed MXFP8 W8A16 |
