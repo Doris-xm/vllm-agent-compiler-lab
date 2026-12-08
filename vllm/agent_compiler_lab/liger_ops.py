@@ -116,6 +116,9 @@ def vocab_parallel_embedding(
 
 
 def mhc_post(x, residual, post_layer_mix, comb_res_mix):
+    from .liger_mhc import stabilize_row_specialization
+
+    stabilize_row_specialization()
     from liger_kernel.ops.mhc import mhc_post_res_fwd
 
     out = torch.empty_like(residual)

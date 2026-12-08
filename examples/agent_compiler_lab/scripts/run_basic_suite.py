@@ -18,6 +18,7 @@ def main():
     parser.add_argument("--run-dir", type=Path, required=True)
     parser.add_argument("--source-run", type=Path, required=True)
     parser.add_argument("--disable-thp", action="store_true")
+    parser.add_argument("--library-groups", action="store_true")
     args = parser.parse_args()
     out = args.run_dir
     out.mkdir(parents=True, exist_ok=True)
@@ -36,8 +37,17 @@ def main():
     if preflight["failed"] or preflight["operator_families"] != 33:
         save(status="failed", error="Single-GPU correctness checks did not pass")
         raise SystemExit(1)
+    if args.library_groups:
+        for group in ["liger", "flaggems"]:
+            smoke = json.loads((out / f"smoke-{group}/result.json").read_text())
+            if smoke["status"] != "passed" or smoke["library_group"] != group:
+                raise ValueError(f"Library-group worker smoke test failed: {group}")
     runner = Path(__file__).with_name("run_basic_ab.py")
-    for profile in ["native", "full"]:
+    profiles = (
+        ["liger", "flaggems", "vllm"] if args.library_groups else ["native", "full"]
+    )
+    group_results = {}
+    for profile in profiles:
         while True:
             devices = subprocess.check_output(
                 [
@@ -65,9 +75,13 @@ def main():
             "--source-run",
             str(args.source_run),
             "--profile",
-            profile,
+            "native" if args.library_groups else profile,
             "--trace",
         ]
+        if args.library_groups:
+            command.extend(["--library-group", profile])
+            if profile == "vllm":
+                command.extend(["--baseline-run", str(out / "flaggems")])
         if args.disable_thp:
             command.append("--disable-thp")
         with (out / f"{profile}.log").open("w") as log:
@@ -84,8 +98,16 @@ def main():
         if code:
             save(status="failed", exit_code=code, log=str(out / f"{profile}.log"))
             raise SystemExit(code)
+        group_results[profile] = json.loads((run / "summary.json").read_text())
         print("PROFILE_COMPLETE", profile, flush=True)
-    save(status="completed", stage="complete", exit_code=0)
+    tokens_match = all(result["token_ids_match"] for result in group_results.values())
+    (out / "summary.json").write_text(json.dumps(group_results, indent=2) + "\n")
+    save(
+        status="completed" if tokens_match else "completed_with_output_mismatches",
+        stage="complete",
+        token_ids_match=tokens_match,
+        exit_code=0,
+    )
 
 
 if __name__ == "__main__":

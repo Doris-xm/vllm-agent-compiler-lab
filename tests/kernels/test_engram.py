@@ -746,13 +746,26 @@ def test_engram_lookup_matches_torch(cpu_offload, background, packed, num_tokens
 @pytest.mark.skipif(not current_platform.is_cuda(), reason="CUDA required")
 @pytest.mark.parametrize("register_fails", [False, True])
 def test_engram_use_thp_lookup_and_fallback(monkeypatch, register_fails):
-    """Huge-page tables and their pinned fallback both give exact lookup rows."""
+    """Chunked UVA tables and a real CUDA-error fallback give exact rows."""
     monkeypatch.setattr(engram_ops, "get_tensor_model_parallel_world_size", lambda: 1)
     monkeypatch.setattr(engram_ops, "get_tensor_model_parallel_rank", lambda: 0)
+    monkeypatch.setattr(engram_ops, "ENGRAM_HOST_REGISTER_CHUNK_BYTES", 1024 * 1024)
     if register_fails:
-        monkeypatch.setattr(
-            torch.cuda.cudart(), "cudaHostRegister", lambda *_: SimpleNamespace(value=1)
-        )
+        from vllm.distributed.device_communicators.cuda_wrapper import CudaRTLibrary
+
+        runtime = CudaRTLibrary()
+        register = runtime.funcs["cudaHostRegister"]
+        calls = 0
+
+        def fail_second_chunk(pointer, size, flags):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                # Exercise the CUDA last-error state as well as the return code.
+                return register(None, size, flags)
+            return register(pointer, size, flags)
+
+        monkeypatch.setitem(runtime.funcs, "cudaHostRegister", fail_second_chunk)
     rows, dim = 32769, 64
     with torch.device("cuda"):
         layer = ParallelEngramEmbedding(

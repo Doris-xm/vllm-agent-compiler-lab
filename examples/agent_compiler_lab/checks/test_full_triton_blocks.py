@@ -22,6 +22,7 @@ from vllm.v1.attention.ops.flashmla import (
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--output", type=pathlib.Path, required=True)
+    p.add_argument("--only-decode", action="store_true")
     a = p.parse_args()
     records = []
 
@@ -32,7 +33,7 @@ def main():
         )
         print("PASS", name, data, flush=True)
 
-    for m in [1, 4, 128, 129, 258, 512, 1024, 1537]:
+    for m in [] if a.only_decode else [1, 4, 128, 129, 258, 512, 1024, 1537]:
         for seed in range(3):
             torch.manual_seed(seed)
             x = torch.randn((m, 5120), device="cuda", dtype=torch.bfloat16)
@@ -49,13 +50,15 @@ def main():
             indices[:, 0, 3] = -1
             lens = torch.randint(4, 129, (m,), device="cuda", dtype=torch.int32)
             sink = torch.randn((64,), device="cuda")
-            ref = flash_mla_sparse_fwd(
+            ref, ref_maximum, ref_lse = flash_mla_sparse_fwd(
                 q, kv, indices, 0.05, attn_sink=sink, topk_length=lens
-            )[0]
-            got = sparse_triton.prefill(
+            )
+            got, got_maximum, got_lse = sparse_triton.prefill(
                 q, kv, indices, 0.05, attn_sink=sink, topk_length=lens
-            )[0]
+            )
             torch.testing.assert_close(got, ref, atol=0.002, rtol=0.02)
+            torch.testing.assert_close(got_maximum, ref_maximum, atol=0.005, rtol=0.02)
+            torch.testing.assert_close(got_lse, ref_lse, atol=0.005, rtol=0.02)
             save(
                 "sparse_prefill",
                 m=m,
@@ -127,8 +130,7 @@ def main():
                 max_abs=(got.float() - native.float()).abs().max().item(),
             )
     # FP8 paged decode: exercise both primary and extra cache, lengths, invalid IDs.
-    for extra in [False, True]:
-        m = 4
+    for m, extra in [(4, False), (4, True), (1024, True)]:
         block = 32
         caches = []
         for _ in range(2):
@@ -141,8 +143,21 @@ def main():
         idx = torch.randint(0, 128, (m, 1, 128), device="cuda", dtype=torch.int32)
         idx[:, 0, 2] = -1
         idx2 = torch.randint(0, 128, (m, 1, 64), device="cuda", dtype=torch.int32)
-        lens = torch.tensor([4, 16, 64, 128], device="cuda", dtype=torch.int32)
-        lens2 = torch.tensor([1, 4, 8, 32], device="cuda", dtype=torch.int32)
+        lens = torch.tensor([4, 16, 64, 128], device="cuda", dtype=torch.int32).repeat(
+            m // 4
+        )
+        lens2 = torch.tensor([1, 4, 8, 32], device="cuda", dtype=torch.int32).repeat(
+            m // 4
+        )
+        # Unused index tails are unspecified by the native API and can be garbage.
+        idx.masked_fill_(
+            torch.arange(128, device="cuda")[None, None, :] >= lens[:, None, None],
+            1 << 30,
+        )
+        idx2.masked_fill_(
+            torch.arange(64, device="cuda")[None, None, :] >= lens2[:, None, None],
+            1 << 30,
+        )
         q = torch.randn((m, 1, 64, 512), device="cuda", dtype=torch.bfloat16) * 0.1
         sink = torch.randn((64,), device="cuda")
         args = dict(
@@ -161,9 +176,16 @@ def main():
             extra_indices_in_kvcache=idx2 if extra else None,
             extra_topk_length=lens2 if extra else None,
         )
-        ref = flash_mla_with_kvcache(**args)[0]
-        got = sparse_triton.decode(**args)[0]
+        ref, ref_lse = flash_mla_with_kvcache(**args)
+        got, got_lse = sparse_triton.decode(**args)
         torch.testing.assert_close(got, ref, atol=0.005, rtol=0.02)
+        torch.testing.assert_close(got_lse, ref_lse, atol=0.005, rtol=0.02)
+        output = torch.empty_like(q)
+        buffered, lse = sparse_triton.decode(**args, out=output)
+        assert buffered is output
+        assert lse.shape == (m, 64, 1)
+        torch.testing.assert_close(buffered, ref, atol=0.005, rtol=0.02)
+        torch.testing.assert_close(lse, ref_lse, atol=0.005, rtol=0.02)
         save(
             "sparse_decode",
             extra=extra,

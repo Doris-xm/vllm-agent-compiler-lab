@@ -65,9 +65,13 @@ MXFP8 linear 在构造模型前注册，其他替换在加载模型后、内存�
 
 ## 算子映射
 
-`library_group_engine_kwargs("vllm")` 对应三项替换：Paged MQA logits 的 FP8 路径、
-独立 K cache 解量化与 gather、Indexer Q RoPE + Quant。该组采用原生 MoE、linear
-和 FlashMLA 后端。
+`library_group_engine_kwargs("vllm")` 和实验脚本的 `--library-group vllm`
+对应三项替换：Paged MQA logits 的 FP8 路径、独立 K cache 解量化与 gather、
+Indexer Q RoPE + Quant。该组采用原生 MoE、linear 和 FlashMLA 后端。
+
+`--library-group liger` 对应 7 项，`--library-group liger_vllm` 对应相同的 7＋3 项。
+这两组及 `vllm` 组支持在同一个原生权重后端上切换；`full` 组需要通过
+`--baseline-run` 指定独立原生测量。
 
 下表列出完整 Triton 配置的映射。
 
@@ -91,6 +95,40 @@ MXFP8 linear 在构造模型前注册，其他替换在加载模型后、内存�
 通信、CPU 运算、分配、拷贝及剩余元数据辅助计算沿用原实现。
 当前验证范围为 SM90 H20、FP8 584-byte cache record、上述 checkpoint 和 eager 推理。
 
+## 服务推理
+
+通过 `vllm serve --worker-cls` 选择以下 Worker，在模型加载后自动启用对应替换：
+
+| 配置 | 入口数 | Worker |
+| --- | --- | --- |
+| Liger | 7 | `vllm.agent_compiler_lab.serving_worker.LigerServingWorker` |
+| vLLM Triton | 3 | `vllm.agent_compiler_lab.library_group_worker.VllmGroupWorker` |
+| Liger＋vLLM Triton | 10 | `vllm.agent_compiler_lab.library_group_worker.LigerVllmGroupWorker` |
+
+Liger mHC 的三个 kernel 将 token 行数 `N` 作为运行时参数，避免动态调度的每种行数
+触发独立编译。适配层保留库内 kernel 的计算主体及精度处理。
+
+2026-12-05 的单节点八卡 H20 测量使用 `vllm bench serve`、冻结 ShareGPT 请求池、
+24 req/s 和 14,400 个请求。两个配置均完整测量一次，请求全部成功。
+
+| 配置 | 输出 tokens/s | P99 TTFT（秒） | P99 TPOT（毫秒） |
+| --- | --- | --- | --- |
+| vLLM Triton（3项） | 4220.17 | 0.871 | 173.80 |
+| Liger＋vLLM Triton（10项） | 3980.94 | 24.672 | 216.19 |
+
+## Engram THP 注册
+
+Engram 的每块 offload 表约 11.8 GiB。在当前 5.4 内核上，一次注册整块内存会使
+长期锁页路径申请高阶连续内核内存。2026-11-23 的失败日志记录了 order-10
+（4 MiB）分配失败，当时两个 NUMA 节点均没有空闲的 4 MiB 块。
+
+`use_thp=True` 保留大页映射，CUDA 注册改为每次 64 MiB。复用 vLLM 的
+`host_register` / `host_unregister` 清理 CUDA 错误状态；中途失败时注销已成功的
+分块，再使用原有 pinned-memory 回退。Tensor 最后一个所有者释放后注销全部分块。
+
+单卡八进程、每进程两块真实大小内存的验证覆盖注册、注销及跨分块边界的 UVA
+读取。整模型实验和该内存注册验证分别记录；此前关闭 THP 的端到端数据保留原配置。
+
 ## 验证
 
 配置选择检查可在 CPU 环境运行：
@@ -103,6 +141,7 @@ MXFP8 linear 在构造模型前注册，其他替换在加载模型后、内存�
 
 ```bash
 mkdir -p /data/dxm/agent-compiler-artifacts/fork-checks
+.venv/bin/python -m pytest tests/kernels/test_engram.py -k use_thp -q
 .venv/bin/python examples/agent_compiler_lab/checks/test_mm_dtype_replacement.py \
   --specs examples/agent_compiler_lab/configs/residual-mm-specs.json \
   --output /data/dxm/agent-compiler-artifacts/fork-checks/mm.json

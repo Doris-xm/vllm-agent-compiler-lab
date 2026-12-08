@@ -7,9 +7,41 @@ Upstream library: linkedin/Liger-Kernel, BSD-2-Clause; original source retained.
 Normalization adapter preserves vLLM's FP32 variance / BF16 activation boundary.
 """
 
+import functools
+import types
+
 import torch
 
 from vllm.triton_utils import tl, triton
+
+
+@functools.cache
+def stabilize_row_specialization():
+    """Keep Liger's mHC kernel bodies while making scheduler row counts runtime."""
+    import liger_kernel.ops.mhc as library
+
+    for name in (
+        "_mhc_split_sinkhorn_fwd_kernel",
+        "_mhc_pre_fwd_kernel",
+        "_mhc_post_res_fwd_kernel",
+    ):
+        kernel = getattr(library, name)
+        function = kernel.fn
+        runtime_function = types.FunctionType(
+            function.__code__,
+            function.__globals__,
+            function.__name__,
+            function.__defaults__,
+            function.__closure__,
+        )
+        runtime_function.__module__ = function.__module__
+        runtime_function.__qualname__ = function.__qualname__
+        runtime_function.__kwdefaults__ = function.__kwdefaults__
+        runtime_function.__annotations__ = dict(function.__annotations__)
+        runtime_function.__annotations__["N"] = int
+        runtime_kernel = triton.jit(runtime_function, do_not_specialize=["N"])
+        assert not next(p for p in runtime_kernel.params if p.name == "N").is_constexpr
+        setattr(library, name, runtime_kernel)
 
 
 @triton.jit
@@ -39,6 +71,7 @@ def _coefficients(
     repeat,
     projection_input=None,
 ):
+    stabilize_row_specialization()
     from liger_kernel.ops.mhc import _mhc_mm_norm_fwd_kernel, mhc_split_sinkhorn_fwd
 
     n, hc, hidden = residual.shape

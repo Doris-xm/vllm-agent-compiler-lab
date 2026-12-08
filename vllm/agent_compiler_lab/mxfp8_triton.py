@@ -52,6 +52,7 @@ class LabMxfp8TritonLinearKernel(Mxfp8LinearKernel):
             raise ValueError("Expected UE8M0 checkpoint scale")
         layer.weight = Parameter(layer.weight.data.contiguous(), requires_grad=False)
         layer.weight_scale = Parameter(scale, requires_grad=False)
+        layer.__dict__.pop("agent_compiler_mxfp8_cache", None)
 
     def apply_weights(self, layer, x, bias=None):
         from . import full_profile
@@ -59,12 +60,38 @@ class LabMxfp8TritonLinearKernel(Mxfp8LinearKernel):
         full_profile._counts["mxfp8_linear"] += 1
         shape = x.shape
         flat = x.reshape(-1, shape[-1])
-        n, k = layer.weight.shape
+        weight, scale = layer.weight, layer.weight_scale
+        n, k = weight.shape
         m = flat.shape[0]
         out = torch.empty((m, n), device=x.device, dtype=x.dtype)
         from triton_kernels.matmul_ogs import PrecisionConfig, matmul_ogs
         from triton_kernels.matmul_ogs_details import opt_flags
         from triton_kernels.tensor import wrap_torch_tensor
+
+        key = (
+            weight.data_ptr(),
+            scale.data_ptr(),
+            tuple(weight.shape),
+            tuple(scale.shape),
+            weight.stride(),
+            scale.stride(),
+            weight.dtype,
+            scale.dtype,
+            weight.device,
+        )
+        cached = layer.__dict__.get("agent_compiler_mxfp8_cache")
+        if cached is None or cached["key"] != key:
+            cached = {
+                "key": key,
+                "weight": wrap_torch_tensor(weight.t()),
+                "scale": wrap_torch_tensor(scale.view(torch.uint8).t()),
+                "precisions": {},
+            }
+            layer.agent_compiler_mxfp8_cache = cached
+        if x.dtype not in cached["precisions"]:
+            cached["precisions"][x.dtype] = PrecisionConfig(
+                weight_scale=cached["scale"], out_dtype=x.dtype
+            )
 
         # Hopper emulates MXFP and the library requires its non-persistent path.
         previous_constraints = opt_flags._opt_flags_constraints.copy()
@@ -72,14 +99,9 @@ class LabMxfp8TritonLinearKernel(Mxfp8LinearKernel):
         try:
             matmul_ogs(
                 flat,
-                wrap_torch_tensor(layer.weight.t()),
+                cached["weight"],
                 None,
-                precision_config=PrecisionConfig(
-                    weight_scale=wrap_torch_tensor(
-                        layer.weight_scale.view(torch.uint8).t()
-                    ),
-                    out_dtype=x.dtype,
-                ),
+                precision_config=cached["precisions"][x.dtype],
                 y=out.unsqueeze(0),
             )
         finally:

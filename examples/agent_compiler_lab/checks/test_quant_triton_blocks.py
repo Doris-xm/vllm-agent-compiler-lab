@@ -26,6 +26,7 @@ from vllm.model_executor.layers.quantization.utils.mxfp8_utils import (
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--output", type=pathlib.Path, required=True)
+    p.add_argument("--only-linear", action="store_true")
     a = p.parse_args()
     rows = []
 
@@ -56,6 +57,15 @@ def main():
             )
             torch.testing.assert_close(got, ref, rtol=0.02, atol=0.01)
             assert layer.weight.dtype == torch.float8_e4m3fn
+            replacement = torch.randn_like(w) * 0.02
+            new_val, new_scale = _mxfp8_e4m3_quantize_torch(replacement)
+            layer.weight = new_val
+            layer.weight_scale = new_scale
+            refreshed = impl.apply_weights(layer, x)
+            replacement_ref = (
+                x.float() @ dequant_mxfp8_to_bf16(new_val, new_scale).float().t()
+            ).to(x.dtype)
+            torch.testing.assert_close(refreshed, replacement_ref, rtol=0.02, atol=0.01)
             save(
                 "mxfp8_w8a16",
                 m=m,
@@ -64,7 +74,7 @@ def main():
                 seed=seed,
                 max_abs=(got.float() - ref.float()).abs().max().item(),
             )
-    for seed in range(3):
+    for seed in range(0 if a.only_linear else 3):
         torch.manual_seed(seed)
         m = 128
         h = 32
@@ -81,7 +91,7 @@ def main():
         ref = native.fp8_fp4_mqa_logits(*args)
         torch.testing.assert_close(got, ref, rtol=0.002, atol=0.002)
         save("dense_indexer_fp8", seed=seed)
-    for b in [1, 4]:
+    for b in [] if a.only_linear else [1, 4]:
         nb = 8
         bs = 64
         h = 32

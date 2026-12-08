@@ -37,6 +37,7 @@ chunk-by-chunk while an n-gram at position ``p`` needs the token ids at
 import ctypes
 import mmap
 import os
+import sys
 import tempfile
 import weakref
 from contextlib import ExitStack
@@ -76,6 +77,7 @@ from vllm.platforms import current_platform
 from vllm.triton_utils import tl, triton
 from vllm.utils.platform_utils import is_uva_available
 from vllm.utils.torch_utils import get_accelerator_view_from_cpu_tensor
+from vllm.v1.kv_offload.cpu.host_register import host_register, host_unregister
 
 logger = init_logger(__name__)
 
@@ -904,8 +906,21 @@ def can_share_engram_tables(layout: EngramLayout, block_size: int = 32) -> bool:
     return error is None
 
 
+ENGRAM_HOST_REGISTER_CHUNK_BYTES = 64 * 1024 * 1024
+
+
+def _unregister_huge_page_storage(
+    mapping: mmap.mmap, pointers: tuple[int, ...]
+) -> None:
+    # The finalizer retains mapping until every registered range is released.
+    for pointer in reversed(pointers):
+        host_unregister(pointer)
+
+
 def _allocate_huge_page_storage(num_bytes: int) -> torch.Tensor | None:
     """Register prefaulted huge pages, or return None for pinned-memory fallback."""
+    if sys.platform != "linux":
+        return None
     try:
         mapping = mmap.mmap(-1, num_bytes, flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS)
         mapping.madvise(mmap.MADV_HUGEPAGE)
@@ -920,15 +935,24 @@ def _allocate_huge_page_storage(num_bytes: int) -> torch.Tensor | None:
     owner[:: mmap.PAGESIZE] = 0
     tensor = torch.from_numpy(owner)
     pointer = tensor.data_ptr()
-    result = torch.cuda.cudart().cudaHostRegister(pointer, num_bytes, 0)
-    if result.value != 0:
-        logger.warning(
-            "Engram cudaHostRegister failed (%s); using pinned memory.", result
-        )
-        return None
+    pointers: list[int] = []
+    # Large GUP requests need high-order kernel metadata allocations on older
+    # kernels. Bound each request while preserving the huge-page mapping.
+    for offset in range(0, num_bytes, ENGRAM_HOST_REGISTER_CHUNK_BYTES):
+        size = min(ENGRAM_HOST_REGISTER_CHUNK_BYTES, num_bytes - offset)
+        if not host_register(pointer + offset, size):
+            _unregister_huge_page_storage(mapping, tuple(pointers))
+            logger.warning(
+                "Engram host registration failed at offset %d of %d bytes; "
+                "using pinned memory.",
+                offset,
+                num_bytes,
+            )
+            return None
+        pointers.append(pointer + offset)
     # Tensor views retain owner; its finalizer retains mapping until unregister.
     finalizer = weakref.finalize(
-        owner, DPSharedEngramStorage._unregister, mapping, pointer
+        owner, _unregister_huge_page_storage, mapping, tuple(pointers)
     )
     finalizer.atexit = False  # type: ignore[misc]
     if not tensor.is_pinned():

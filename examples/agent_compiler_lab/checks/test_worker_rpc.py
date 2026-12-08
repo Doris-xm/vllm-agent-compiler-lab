@@ -16,6 +16,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--output-dir", type=pathlib.Path, required=True)
     p.add_argument("--full-profile", action="store_true")
+    p.add_argument("--library-group", choices=["liger", "flaggems"])
     args = p.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
     model_dir = args.output_dir / "temporary-tiny-model"
@@ -28,6 +29,7 @@ def main():
         from transformers import LlamaConfig, LlamaForCausalLM, TokenizersBackend
 
         from vllm import LLM, SamplingParams
+        from vllm.agent_compiler_lab.profile import library_group_engine_kwargs
         from vllm.v1.serial_utils import MsgpackDecoder, MsgpackEncoder
 
         encoder = MsgpackEncoder()
@@ -62,6 +64,12 @@ def main():
             eos_token="</s>",
             pad_token="<unk>",
         ).save_pretrained(model_dir)
+        extra = (
+            library_group_engine_kwargs(args.library_group)
+            if args.library_group
+            else {}
+        )
+        worker_cls = extra.pop("worker_cls", "auto")
         llm = LLM(
             model=str(model_dir),
             tensor_parallel_size=1,
@@ -75,22 +83,40 @@ def main():
             gpu_memory_utilization=0.05,
             kv_cache_memory_bytes=64 * 1024 * 1024,
             worker_extension_cls="vllm.agent_compiler_lab.worker_extension.TritonWorkerExtension",
-            worker_cls="vllm.agent_compiler_lab.full_worker.FullTritonWorker"
-            if args.full_profile
-            else "auto",
+            worker_cls=(
+                "vllm.agent_compiler_lab.full_worker.FullTritonWorker"
+                if args.full_profile
+                else worker_cls
+            ),
         )
         params = SamplingParams(
             temperature=0, max_tokens=4, min_tokens=4, ignore_eos=True
         )
         inputs = [{"prompt_token_ids": [1, 3, 4, 5]}]
         native = llm.generate(inputs, params, use_tqdm=False)[0].outputs[0].token_ids
-        enabled = llm.collective_rpc("triton_lab_configure", args=(["rms_norm"],))
-        assert all(row["enabled"] == ["rms_norm"] for row in enabled)
+        if args.library_group:
+            enabled = llm.collective_rpc("basic_configure", kwargs={"enabled": True})
+            assert all(row["source_group"] == args.library_group for row in enabled)
+        else:
+            enabled = llm.collective_rpc("triton_lab_configure", args=(["rms_norm"],))
+            assert all(row["enabled"] == ["rms_norm"] for row in enabled)
         candidate = llm.generate(inputs, params, use_tqdm=False)[0].outputs[0].token_ids
-        hits = llm.collective_rpc("triton_lab_status")
-        assert all(row["calls"].get("rms_norm", 0) > 0 for row in hits), hits
-        disabled = llm.collective_rpc("triton_lab_configure", args=([],))
-        assert all(row["enabled"] == [] for row in disabled)
+        if args.library_group:
+            hits = llm.collective_rpc("basic_status")
+            assert all(row["active"] and row["calls"] for row in hits), hits
+            assert all(
+                row["basic"]["active"] == (args.library_group == "flaggems")
+                for row in hits
+            ), hits
+            disabled = llm.collective_rpc("basic_configure", kwargs={"enabled": False})
+            assert all(not row["active"] and not row["calls"] for row in disabled), (
+                disabled
+            )
+        else:
+            hits = llm.collective_rpc("triton_lab_status")
+            assert all(row["calls"].get("rms_norm", 0) > 0 for row in hits), hits
+            disabled = llm.collective_rpc("triton_lab_configure", args=([],))
+            assert all(row["enabled"] == [] for row in disabled)
         restored_tokens = (
             llm.generate(inputs, params, use_tqdm=False)[0].outputs[0].token_ids
         )
@@ -109,6 +135,7 @@ def main():
             ), full_status
         result = dict(
             full_profile=full_status,
+            library_group=args.library_group,
             status="passed",
             serialization="default_msgpack",
             worker_dispatch=hits,
